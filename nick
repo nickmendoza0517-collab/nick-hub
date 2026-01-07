@@ -1,0 +1,214 @@
+local UserInputService = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- 1. Create the ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "NickHubGui"
+screenGui.IgnoreGuiInset = true
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local espFolder = Instance.new("Folder")
+espFolder.Name = "ESPFolder"
+espFolder.Parent = screenGui
+
+-- 2. Create the Main Frame
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.new(0, 300, 0, 350)
+frame.Position = UDim2.new(0.5, -150, 0.5, -175)
+frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+frame.BorderSizePixel = 0
+frame.Active = true 
+frame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 10)
+uiCorner.Parent = frame
+
+-- 3. Title Text
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Text = "Nick Hub"
+titleLabel.Size = UDim2.new(1, -40, 0, 40)
+titleLabel.Position = UDim2.new(0, 12, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.TextSize = 20
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = frame
+
+-- 4. Close Button
+local closeButton = Instance.new("TextButton")
+closeButton.Size = UDim2.new(0, 30, 0, 30)
+closeButton.Position = UDim2.new(1, -35, 0, 5)
+closeButton.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+closeButton.Text = "X"
+closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeButton.Parent = frame
+Instance.new("UICorner", closeButton).CornerRadius = UDim.new(0, 5)
+
+-- 5. RGB Box ESP Button
+local boxButton = Instance.new("TextButton")
+boxButton.Size = UDim2.new(0, 220, 0, 45)
+boxButton.Position = UDim2.new(0.5, -110, 0, 60)
+boxButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+boxButton.Text = "RGB Box ESP: OFF"
+boxButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+boxButton.Font = Enum.Font.GothamSemibold
+boxButton.Parent = frame
+Instance.new("UICorner", boxButton).CornerRadius = UDim.new(0, 8)
+
+-- 6. Unwalk Animation Button
+local unwalkButton = Instance.new("TextButton")
+unwalkButton.Size = UDim2.new(0, 220, 0, 45)
+unwalkButton.Position = UDim2.new(0.5, -110, 0, 115)
+unwalkButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+unwalkButton.Text = "Unwalk (Idle): OFF"
+unwalkButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+unwalkButton.Font = Enum.Font.GothamSemibold
+unwalkButton.Parent = frame
+Instance.new("UICorner", unwalkButton).CornerRadius = UDim.new(0, 8)
+
+-- 7. Open Button
+local openButton = Instance.new("TextButton")
+openButton.Size = UDim2.new(0, 120, 0, 40)
+openButton.Position = UDim2.new(0, 20, 1, -60)
+openButton.Text = "Open Nick Hub"
+openButton.Parent = screenGui
+
+-----------------------------------------------------------
+-- UNWALK (IDLE OVERRIDE) LOGIC
+-----------------------------------------------------------
+local unwalkEnabled = false
+local originalAnims = {}
+
+local function getIdleId()
+	local char = player.Character
+	if char and char:FindFirstChild("Animate") then
+		-- In Roblox R15, Idle is usually under Animate.idle.Animation1
+		local idleFolder = char.Animate:FindFirstChild("idle")
+		if idleFolder then
+			local animObj = idleFolder:FindFirstChildOfClass("Animation") or idleFolder:FindFirstChild("Animation1")
+			return animObj and animObj.AnimationId
+		end
+	end
+	return nil
+end
+
+local function toggleUnwalk()
+	local char = player.Character
+	if not char or not char:FindFirstChild("Animate") then return end
+	local animate = char.Animate
+	local idleId = getIdleId()
+
+	local movementNames = {"walk", "run", "jump", "fall", "climb"}
+
+	if unwalkEnabled then
+		-- Save originals and replace with Idle
+		for _, name in pairs(movementNames) do
+			local folder = animate:FindFirstChild(name)
+			if folder then
+				local anim = folder:FindFirstChildOfClass("Animation")
+				if anim then
+					originalAnims[name] = anim.AnimationId
+					anim.AnimationId = idleId
+				end
+			end
+		end
+		unwalkButton.Text = "Unwalk (Idle): ON"
+		unwalkButton.TextColor3 = Color3.fromRGB(100, 255, 100)
+	else
+		-- Restore originals
+		for _, name in pairs(movementNames) do
+			local folder = animate:FindFirstChild(name)
+			if folder then
+				local anim = folder:FindFirstChildOfClass("Animation")
+				if anim and originalAnims[name] then
+					anim.AnimationId = originalAnims[name]
+				end
+			end
+		end
+		unwalkButton.Text = "Unwalk (Idle): OFF"
+		unwalkButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+	end
+	
+	-- Quickly reset the humanoid to force the animation to update
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then hum:ChangeState(Enum.HumanoidStateType.Landed) end
+end
+
+unwalkButton.MouseButton1Click:Connect(function()
+	unwalkEnabled = not unwalkEnabled
+	toggleUnwalk()
+end)
+
+player.CharacterAdded:Connect(function()
+	task.wait(1)
+	if unwalkEnabled then toggleUnwalk() end
+end)
+
+-----------------------------------------------------------
+-- RGB BOX ESP LOGIC
+-----------------------------------------------------------
+local boxEnabled = false
+local function createBox(playerObj)
+	local box = Instance.new("Frame")
+	box.Name = playerObj.Name .. "_Box"; box.BackgroundTransparency = 1; box.Parent = espFolder
+	local stroke = Instance.new("UIStroke"); stroke.Thickness = 2; stroke.Parent = box
+	return box
+end
+
+boxButton.MouseButton1Click:Connect(function()
+	boxEnabled = not boxEnabled
+	if not boxEnabled then espFolder:ClearAllChildren() end
+	boxButton.Text = boxEnabled and "RGB Box ESP: ON" or "RGB Box ESP: OFF"
+	boxButton.TextColor3 = boxEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
+end)
+
+RunService.RenderStepped:Connect(function()
+	if boxEnabled then
+		local color = Color3.fromHSV(tick() % 5 / 5, 1, 1)
+		for _, p in pairs(Players:GetPlayers()) do
+			if p ~= player and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+				local hrp = p.Character.HumanoidRootPart
+				local vector, onScreen = camera:WorldToViewportPoint(hrp.Position)
+				if onScreen then
+					local box = espFolder:FindFirstChild(p.Name .. "_Box") or createBox(p)
+					local distance = (camera.CFrame.Position - hrp.Position).Magnitude
+					local sizeX, sizeY = 2500 / distance, 4000 / distance
+					box.Visible = true; box.Size = UDim2.new(0, sizeX, 0, sizeY)
+					box.Position = UDim2.new(0, vector.X - sizeX/2, 0, vector.Y - sizeY/2)
+					box:FindFirstChild("UIStroke").Color = color
+				elseif espFolder:FindFirstChild(p.Name .. "_Box") then
+					espFolder[p.Name .. "_Box"].Visible = false
+				end
+			end
+		end
+	end
+end)
+
+-----------------------------------------------------------
+-- DRAG LOGIC
+-----------------------------------------------------------
+local dragging, dragInput, dragStart, startPos
+frame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true; dragStart = input.Position; startPos = frame.Position
+		input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+		local delta = input.Position - dragStart
+		frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+
+closeButton.MouseButton1Click:Connect(function() frame.Visible = false end)
+openButton.MouseButton1Click:Connect(function() frame.Visible = true end)
